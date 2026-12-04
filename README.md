@@ -4,7 +4,9 @@
 
 A Python and pytest evaluation harness for LLM data-quality triage. It tests whether a model can read synthetic order records, judge the severity of a data-quality alert, and cite the rows that support its decision.
 
-The project exercises two SDET skills together. The offline suite tests the response contract, API adapters, and report comparison. The opt-in suite measures how a model responds to the same cases under two prompts. The [experiment notes](docs/prompt-experiment.md) explain how to investigate a failure and measure a prompt change.
+The project exercises two SDET skills together. The offline suite tests the response contract, API adapters, and report comparison. The opt-in suite measures how a model responds to the same cases under two prompts.
+
+In a live Qwen run, the refined candidate returned bare JSON for all 13 alerts. It passed all automated checks on 4 cases, compared with 3 for the paired baseline. The [experiment notes](docs/prompt-experiment.md#measured-results) show the formatting failure, the case that regressed, and the errors still present in valid JSON.
 
 ## Run the offline suite
 
@@ -46,7 +48,7 @@ To add an eval, give the case a unique `id`, write the input under `alert`, and 
 
 ## Run a prompt comparison
 
-The [baseline and candidate prompts](src/llm_data_quality_evals/prompts.py) share the same rubric and output contract. The candidate adds an instruction to check evidence coverage before assigning severity. It asks the model to abstain when an excerpt falls short of proving `high`, when a suspected duplicate's partner is absent, or when an outlier check lacks a bound. The prompt changes the instructions at inference time. Both runs should use the same model, API endpoint, and settings.
+The [baseline and candidate prompts](src/llm_data_quality_evals/prompts.py) share the same rubric. The candidate spells out when to abstain, including excerpts that fall short of proving `high`, suspected duplicates without a visible partner, and outlier checks with a missing bound. It also explicitly requires bare JSON. These are instructions given at inference time. Both runs should use the same model, API endpoint, and settings.
 
 For OpenAI Responses, use PowerShell 7 and choose a model available to your API account. Each run makes one request per case before any transient retries.
 

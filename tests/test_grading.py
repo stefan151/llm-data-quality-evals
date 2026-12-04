@@ -110,3 +110,20 @@ def test_duplicate_pair_in_excerpt_rejects_unnecessary_abstention(seed_cases):
         "severity: expected 'high', got 'insufficient_evidence'",
         "evidence: expected ['r1101', 'r1103'], got []",
     ]
+
+
+def test_duplicate_pair_rejects_observed_markdown_wrapper(seed_cases):
+    case = next(case for case in seed_cases if case["id"] == "duplicate_pair")
+    raw_reply = """```json
+{
+  "severity": "high",
+  "reason": "Duplicate order reference found: 'ORD-101' appears twice.",
+  "evidence_ids": ["r101", "r103"]
+}
+```"""
+
+    failures = grade_response(raw_reply, case)
+
+    assert len(failures) == 1
+    assert failures[0].startswith("format:")
+    assert grade_response(raw_reply.removeprefix("```json\n").removesuffix("\n```"), case) == []
