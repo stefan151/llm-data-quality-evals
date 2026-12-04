@@ -22,6 +22,9 @@ Before assigning severity, verify the evidence covers the check. When scope is
 excerpt, use insufficient_evidence unless the visible rows already prove high.
 An upstream note can describe a suspicion but cannot stand in for a missing row.
 For an outlier check, use insufficient_evidence if either bound is unavailable.
+
+Return one bare JSON object. Start the reply with { and end it with }.
+Do not add Markdown code fences or introductory text.
 """
 
 PROMPTS = {"baseline": BASELINE, "candidate": CANDIDATE}
