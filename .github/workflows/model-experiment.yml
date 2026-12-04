@@ -1,0 +1,81 @@
+name: Measured prompt experiment
+
+on:
+  push:
+    branches: [codex/model-experiment]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e '.[test,live]'
+      - name: Download verified CPU runtime and model
+        run: |
+          work="$RUNNER_TEMP/model-experiment"
+          mkdir -p "$work/runtime"
+          cd "$work"
+          curl -fsSL --retry 1 --max-time 90 -o llama.tar.gz \
+            https://github.com/ggml-org/llama.cpp/releases/download/b12842/llama-b12842-bin-ubuntu-x64.tar.gz
+          echo '4d20f3725f1bf8e1953e631ddeb3ee6bf4794f1d8be93caab416fc12e1e25cc1  llama.tar.gz' | sha256sum -c -
+          tar -xzf llama.tar.gz -C runtime
+          curl -fsSL --retry 1 --max-time 180 -o qwen.gguf \
+            'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf?download=true'
+          echo '6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e  qwen.gguf' | sha256sum -c -
+      - name: Run same-model comparison
+        env:
+          OPENAI_BASE_URL: http://127.0.0.1:18443/v1
+          OPENAI_MODEL: qwen2.5-1.5b-instruct-q4-k-m
+          OPENAI_API_KEY: loopback-only
+        run: |
+          work="$RUNNER_TEMP/model-experiment"
+          server=$(find "$work/runtime" -type f -name llama-server -print -quit)
+          "$server" -m "$work/qwen.gguf" --host 127.0.0.1 --port 18443 \
+            --alias "$OPENAI_MODEL" --ctx-size 2048 --parallel 1 --threads 4 \
+            --no-webui --reasoning off --api-key "$OPENAI_API_KEY" > "$work/server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+
+          for attempt in $(seq 1 60); do
+            if curl -fsS --max-time 2 -H "Authorization: Bearer $OPENAI_API_KEY" "$OPENAI_BASE_URL/models" > /dev/null 2>&1; then
+              break
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              tail -30 "$work/server.log"
+              exit 1
+            fi
+            sleep 1
+          done
+          if ! curl -fsS --max-time 2 -H "Authorization: Bearer $OPENAI_API_KEY" "$OPENAI_BASE_URL/models" > /dev/null; then
+            tail -30 "$work/server.log"
+            exit 1
+          fi
+
+          for prompt in baseline candidate; do
+            status=0
+            python -m pytest -q --tb=line -m live --live --api chat --prompt "$prompt" --junitxml="reports/$prompt.xml" || status=$?
+            test "$status" -le 1
+          done
+          python -m llm_data_quality_evals.compare reports/baseline.xml reports/candidate.xml | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Record raw model replies
+        run: |
+          python - <<'PY'
+          import json
+          import xml.etree.ElementTree as ET
+
+          for prompt in ("baseline", "candidate"):
+              report = ET.parse(f"reports/{prompt}.xml")
+              for case in report.findall(".//testcase"):
+                  case_id = case.attrib["name"].split("[", 1)[1][:-1]
+                  raw = case.findtext("system-out").split("\nRaw response:\n", 1)[1].strip()
+                  print("MODEL_REPLY", json.dumps({"prompt": prompt, "case": case_id, "reply": raw}))
+          PY
