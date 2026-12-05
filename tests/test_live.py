@@ -1,20 +1,42 @@
+import asyncio
+import json
 import os
+from hashlib import sha256
 
 import pytest
 
 from llm_data_quality_evals.grading import grade_response
 from llm_data_quality_evals.prompts import PROMPTS
 from llm_data_quality_evals.provider import assess_alert, assess_chat_alert
+from llm_data_quality_evals.rag import grounded_prompt, retrieve_grounding
 
 
 @pytest.fixture(scope="session")
-def live_client(pytestconfig, record_testsuite_property, dataset_hash):
+def live_grounding(pytestconfig, selected_cases):
+    if not (pytestconfig.getoption("--live") and pytestconfig.getoption("--rag")):
+        return {}
+    try:
+        return asyncio.run(retrieve_grounding(selected_cases))
+    except ModuleNotFoundError as error:
+        if error.name not in {"mcp", "jsonschema"}:
+            raise
+        pytest.exit(
+            'Install the MCP extra with python -m pip install -e ".[test,live,mcp]".',
+            returncode=pytest.ExitCode.USAGE_ERROR,
+        )
+
+
+@pytest.fixture(scope="session")
+def live_client(pytestconfig, record_testsuite_property, dataset_hash, live_grounding):
     if not pytestconfig.getoption("--live"):
         pytest.skip("requires --live")
 
     record_testsuite_property("eval_model", os.environ["OPENAI_MODEL"])
     record_testsuite_property("eval_api", pytestconfig.getoption("--api"))
     record_testsuite_property("eval_prompt", pytestconfig.getoption("--prompt"))
+    if live_grounding:
+        context_json = json.dumps(live_grounding, sort_keys=True)
+        dataset_hash = sha256((dataset_hash + context_json).encode("utf-8")).hexdigest()
     record_testsuite_property("eval_dataset", dataset_hash)
 
     try:
@@ -32,19 +54,24 @@ def live_client(pytestconfig, record_testsuite_property, dataset_hash):
 
 
 @pytest.mark.live
-def test_model_triages_alert(alert_case, live_client, pytestconfig):
+def test_model_triages_alert(alert_case, live_client, pytestconfig, live_grounding):
     model = os.environ["OPENAI_MODEL"]
     prompt_name = pytestconfig.getoption("--prompt")
     api = pytestconfig.getoption("--api")
     assess = assess_chat_alert if api == "chat" else assess_alert
+    context = live_grounding.get(alert_case["id"])
+    prompt = grounded_prompt(context, prompt_name) if context else PROMPTS[prompt_name]
     raw = assess(
         live_client,
         model=model,
-        prompt=PROMPTS[prompt_name],
+        prompt=prompt,
         alert=alert_case["alert"],
     )
 
+    if context:
+        print(f"Retrieved requirement: {context['requirement']['id']}")
     print(f"API: {api}\nModel: {model}\nPrompt: {prompt_name}\nRaw response:\n{raw}")
-    failures = grade_response(raw, alert_case)
+    schema = context["response_schema"] if context else None
+    failures = grade_response(raw, alert_case, schema=schema)
 
     assert not failures, "\n".join(failures)

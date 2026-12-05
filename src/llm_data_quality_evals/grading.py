@@ -14,18 +14,36 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict:
     return result
 
 
-def grade_response(raw: str, case: dict) -> list[str]:
+def grade_response(raw: str, case: dict, *, schema: dict | None = None) -> list[str]:
     """Return all failed checks that can be evaluated for this response."""
     try:
         response = json.loads(raw, object_pairs_hook=_unique_object)
     except ValueError as error:
         return [f"format: {error}"]
 
-    if not isinstance(response, dict) or set(response) != RESPONSE_KEYS:
-        return ["format: expected a JSON object with severity, reason, and evidence_ids"]
-
     expected = case["expected"]
+    expected_keys = RESPONSE_KEYS
+    shape_error = "format: expected a JSON object with severity, reason, and evidence_ids"
+    if "requirement_id" in expected:
+        expected_keys = RESPONSE_KEYS | {"requirement_id"}
+        shape_error = "format: expected a JSON object with severity, reason, evidence_ids, and requirement_id"
+    if not isinstance(response, dict) or set(response) != expected_keys:
+        return [shape_error]
+
+    if schema is not None:
+        from jsonschema import Draft202012Validator
+
+        errors = list(Draft202012Validator(schema).iter_errors(response))
+        if errors:
+            return [f"format: {error.message}" for error in errors]
+
     failures = []
+    if "requirement_id" in expected and response["requirement_id"] != expected["requirement_id"]:
+        failures.append(
+            f"requirement citation: expected {expected['requirement_id']!r}, "
+            f"got {response['requirement_id']!r}"
+        )
+
     severity = response["severity"]
     if not isinstance(severity, str) or severity not in SEVERITIES:
         failures.append(f"format: invalid severity {severity!r}")
