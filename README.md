@@ -5,7 +5,7 @@
 Python scans CSVs for data-quality issues and turns the findings into short alerts for a model.
 
 - **Offline** [`tests/`](tests/) checks the scanner, grader, and rule retrieval against known inputs. The suite uses no model and runs in GitHub Actions.
-- **Live** [`evals/`](evals/) sends an alert to a real model and checks its JSON, severity, and cited rows. With `--rag`, it adds a rule and reply schema from the local MCP server and checks the rule citation. The expected answer stays with pytest.
+- **Live** [`evals/`](evals/) sends an alert to a real model and checks its JSON, severity, and cited rows. For public-data alerts, it fetches the rule and reply schema from MCP and checks the rule citation. The expected answer stays with pytest.
 
 ## Run it
 
@@ -15,7 +15,7 @@ Run the offline suite from the repo root with Python 3.10+.
 python -m venv .venv
 $py = './.venv/Scripts/python.exe'
 & $py -m pip install -e ".[test,mcp]"
-& $py -m pytest -q tests/
+& $py -m pytest
 ```
 
 On macOS or Linux, use `python3` to create the environment and `.venv/bin/python` to run the commands.
@@ -40,17 +40,15 @@ Set these once in **Edit environment variables for your account** under **User v
 | `AI_MODEL` | `qwen3-4b-instruct-2507` |
 | `AI_API_KEY` | `local-only`, the token set on your server |
 
-From the repo root, build the public-data cases and run one alert.
+Install the live dependencies and build the public-data cases once.
 
 ```powershell
 $py = './.venv/Scripts/python.exe'
 & $py -m pip install -e ".[test,live,mcp]"
 & $py -m llm_data_quality_evals.public_data
-& $py -m pytest -q evals/ --live --api chat --rag `
-  --cases reports/public/rag-cases.json -k AIR-MISSING-001
 ```
 
-Drop `-k AIR-MISSING-001` to run all five public-data cases. [Gemini, OpenAI, and other local setups](docs/running.md#live-evals)
+Run the live suite with `& $py -m pytest -m live`, or click Run next to a test in `evals/` in PyCharm. Add `-k AIR-MISSING-001` for one case. Pytest uses the public scan report if present and the bundled alerts on a fresh checkout. [Provider setup and optional flags](docs/running.md#live-evals)
 
 ## Public data
 

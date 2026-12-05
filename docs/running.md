@@ -10,29 +10,35 @@ Start with the [offline setup](../README.md#run-it). These examples use its Powe
 
 Set `AI_API_KEY` and `AI_MODEL` in your environment. Choose a model ID your provider serves. On Windows, [set user variables once](../README.md#run-one-live-eval-locally) and restart your terminal or IDE.
 
-| Provider | `AI_BASE_URL` | `--api` | Key |
+| Provider | `AI_BASE_URL` | API | Key |
 | --- | --- | --- | --- |
-| OpenAI | Unset | `responses` | OpenAI API key |
+| OpenAI | Unset | `chat` or `responses` | OpenAI API key |
 | [Gemini](https://aistudio.google.com/docs/openai) | `https://generativelanguage.googleapis.com/v1beta/openai/` | `chat` | [Google AI Studio key](https://aistudio.google.com/apikey) |
 | [Local, e.g. LM Studio](https://lmstudio.ai/docs/developer/openai-compat) | `http://127.0.0.1:1234/v1` | `chat` | Server token or `local-only` if authentication is off |
 
-Set `$api` for your provider. Run one public case before spending requests on the full set.
+Plain `pytest` runs offline tests. Use `-m live` to run the model tests, or run a test under `evals/` directly in your IDE. The default is Chat Completions with the candidate prompt.
 
 ```powershell
-$api = 'chat'
-$cases = 'reports/public/rag-cases.json'
-& $py -m pytest -q evals/ --live --api $api --rag --cases $cases -k AIR-MISSING-001
+& $py -m pytest -m live
 ```
 
-To run the 13 curated alerts, drop `--rag`, `--cases`, and `-k`.
+Live evals use `reports/public/rag-cases.json` after you run the public scan. A fresh checkout starts with the 13 cases in `cases/alerts.json`. Cases with a requirement citation retrieve that rule and the schemas automatically.
+
+| Optional flag | What it changes |
+| --- | --- |
+| `-k AIR-MISSING-001` | Run a single case by its name. |
+| `-s` | Show the model's raw reply in the console. |
+| `--cases cases/alerts.json` | Use a different case file or scan report. This example selects the curated alerts. |
+| `--api responses` | Use the Responses endpoint with a compatible provider. |
+| `--prompt baseline` | Use the original instructions for a prompt comparison. |
 
 ## Compare prompts
 
 Use the same model, API, and cases. Run both commands even if pytest reports failed cases.
 
 ```powershell
-& $py -m pytest -q evals/ --live --api $api --rag --cases $cases --prompt baseline --junitxml=reports/baseline.xml
-& $py -m pytest -q evals/ --live --api $api --rag --cases $cases --prompt candidate --junitxml=reports/candidate.xml
+& $py -m pytest -m live --prompt baseline --junitxml=reports/baseline.xml
+& $py -m pytest -m live --junitxml=reports/candidate.xml
 & $py -m llm_data_quality_evals.compare reports/baseline.xml reports/candidate.xml
 ```
 
@@ -53,7 +59,7 @@ The generator records the IDs of injected duplicates, missing values, and outlie
 & $py -m llm_data_quality_evals.batch scan reports/batch/orders.csv --output reports/batch/scan.json
 ```
 
-Pass the scan report to pytest with `--cases reports/batch/scan.json`. Leave out `--rag` for order alerts.
+To send those alerts to the model, run `pytest -m live --cases reports/batch/scan.json`.
 
 ## Connect an MCP host
 
