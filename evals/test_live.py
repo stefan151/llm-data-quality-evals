@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import os
 from hashlib import sha256
 
 import pytest
@@ -29,11 +28,8 @@ def live_grounding(pytestconfig, selected_cases):
 
 
 @pytest.fixture(scope="session")
-def live_client(pytestconfig, record_testsuite_property, dataset_hash, live_grounding):
-    if not pytestconfig.getoption("--live"):
-        pytest.skip("requires --live")
-
-    record_testsuite_property("eval_model", os.environ["OPENAI_MODEL"])
+def live_client(pytestconfig, record_testsuite_property, dataset_hash, live_grounding, model_settings):
+    record_testsuite_property("eval_model", model_settings.model)
     record_testsuite_property("eval_api", pytestconfig.getoption("--api"))
     record_testsuite_property("eval_prompt", pytestconfig.getoption("--prompt"))
     if live_grounding:
@@ -51,13 +47,18 @@ def live_client(pytestconfig, record_testsuite_property, dataset_hash, live_grou
             returncode=pytest.ExitCode.USAGE_ERROR,
         )
 
-    with OpenAI(timeout=90.0, max_retries=1) as client:
+    with OpenAI(
+        api_key=model_settings.api_key,
+        base_url=model_settings.base_url,
+        timeout=90.0,
+        max_retries=1,
+    ) as client:
         yield client
 
 
 @pytest.mark.live
-def test_model_triages_alert(alert_case, live_client, pytestconfig, live_grounding):
-    model = os.environ["OPENAI_MODEL"]
+def test_model_triages_alert(alert_case, live_client, pytestconfig, live_grounding, model_settings):
+    model = model_settings.model
     prompt_name = pytestconfig.getoption("--prompt")
     api = pytestconfig.getoption("--api")
     assess = assess_chat_alert if api == "chat" else assess_alert

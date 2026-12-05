@@ -1,17 +1,18 @@
 import json
-import os
 from hashlib import sha256
 from pathlib import Path
 
 import pytest
 
 from llm_data_quality_evals.prompts import PROMPTS
+from llm_data_quality_evals.settings import ModelSettings, load_model_settings
 
 
 CASE_PATH = Path(__file__).resolve().parent / "cases" / "alerts.json"
 CASE_TEXT = CASE_PATH.read_text(encoding="utf-8")
 SEED_CASES = json.loads(CASE_TEXT)
 CASE_SELECTION = pytest.StashKey[tuple[list[dict], str]]()
+MODEL_SETTINGS = pytest.StashKey[ModelSettings]()
 
 
 def pytest_addoption(parser):
@@ -69,13 +70,10 @@ def pytest_configure(config):
     if config.getoption("--live"):
         if not use_rag and rag_cases:
             raise pytest.UsageError("Public dataset live evals require --rag.")
-        missing = [
-            name
-            for name in ("OPENAI_API_KEY", "OPENAI_MODEL")
-            if not os.getenv(name, "").strip()
-        ]
-        if missing:
-            raise pytest.UsageError(f"--live requires {', '.join(missing)}")
+        try:
+            config.stash[MODEL_SETTINGS] = load_model_settings()
+        except ValueError as error:
+            raise pytest.UsageError(str(error)) from error
 
 
 def pytest_generate_tests(metafunc):
@@ -99,3 +97,10 @@ def selected_cases(pytestconfig):
 def dataset_hash(pytestconfig):
     _, case_hash = pytestconfig.stash[CASE_SELECTION]
     return case_hash
+
+
+@pytest.fixture(scope="session")
+def model_settings(pytestconfig):
+    if not pytestconfig.getoption("--live"):
+        pytest.skip("requires --live")
+    return pytestconfig.stash[MODEL_SETTINGS]

@@ -8,9 +8,9 @@ Start with the [offline setup](../README.md#run-it). These examples use its Powe
 
 ## Live evals
 
-Set `OPENAI_API_KEY` and `OPENAI_MODEL` in your shell. Choose a model ID your provider serves. In PowerShell 7, use `Read-Host -MaskInput` to enter a key.
+Set `AI_API_KEY` and `AI_MODEL` in your environment. Choose a model ID your provider serves. On Windows, [set user variables once](../README.md#run-one-live-eval-locally) and restart your terminal or IDE.
 
-| Provider | `OPENAI_BASE_URL` | `--api` | Key |
+| Provider | `AI_BASE_URL` | `--api` | Key |
 | --- | --- | --- | --- |
 | OpenAI | Unset | `responses` | OpenAI API key |
 | [Gemini](https://aistudio.google.com/docs/openai) | `https://generativelanguage.googleapis.com/v1beta/openai/` | `chat` | [Google AI Studio key](https://aistudio.google.com/apikey) |

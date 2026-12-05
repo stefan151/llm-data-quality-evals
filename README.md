@@ -32,15 +32,20 @@ Replace the two paths and keep the server running.
   --ctx-size 4096 --n-gpu-layers 99 --parallel 1 --api-key local-only --no-ui
 ```
 
-In another PowerShell window at the repo root, build the public-data cases and run one alert. `local-only` is the token set on your own server.
+Set these once in **Edit environment variables for your account** under **User variables**. Restart your terminal or IDE after saving.
+
+| Variable | Local Qwen value |
+| --- | --- |
+| `AI_BASE_URL` | `http://127.0.0.1:1234/v1` |
+| `AI_MODEL` | `qwen3-4b-instruct-2507` |
+| `AI_API_KEY` | `local-only`, the token set on your server |
+
+From the repo root, build the public-data cases and run one alert.
 
 ```powershell
 $py = './.venv/Scripts/python.exe'
 & $py -m pip install -e ".[test,live,mcp]"
 & $py -m llm_data_quality_evals.public_data
-$env:OPENAI_BASE_URL = 'http://127.0.0.1:1234/v1'
-$env:OPENAI_API_KEY = 'local-only'
-$env:OPENAI_MODEL = 'qwen3-4b-instruct-2507'
 & $py -m pytest -q evals/ --live --api chat --rag `
   --cases reports/public/rag-cases.json -k AIR-MISSING-001
 ```
