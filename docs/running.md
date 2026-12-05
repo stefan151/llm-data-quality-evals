@@ -21,7 +21,7 @@ Set `$api` for your provider. Run one public case before spending requests on th
 ```powershell
 $api = 'chat'
 $cases = 'reports/public/rag-cases.json'
-& $py -m pytest -q -m live --live --api $api --rag --cases $cases -k AIR-MISSING-001
+& $py -m pytest -q evals/ --live --api $api --rag --cases $cases -k AIR-MISSING-001
 ```
 
 To run the 13 curated alerts, drop `--rag`, `--cases`, and `-k`.
@@ -31,8 +31,8 @@ To run the 13 curated alerts, drop `--rag`, `--cases`, and `-k`.
 Use the same model, API, and cases. Run both commands even if pytest reports failed cases.
 
 ```powershell
-& $py -m pytest -q -m live --live --api $api --rag --cases $cases --prompt baseline --junitxml=reports/baseline.xml
-& $py -m pytest -q -m live --live --api $api --rag --cases $cases --prompt candidate --junitxml=reports/candidate.xml
+& $py -m pytest -q evals/ --live --api $api --rag --cases $cases --prompt baseline --junitxml=reports/baseline.xml
+& $py -m pytest -q evals/ --live --api $api --rag --cases $cases --prompt candidate --junitxml=reports/candidate.xml
 & $py -m llm_data_quality_evals.compare reports/baseline.xml reports/candidate.xml
 ```
 
@@ -40,7 +40,7 @@ The XML holds the raw replies. The comparison lists improvements and regressions
 
 ## Add a case
 
-Add an object to [`cases/alerts.json`](../cases/alerts.json) with a unique `id`, the input in `alert`, and the labeled severity and evidence IDs in `expected`. Run `pytest -q -m "not live" -k your_case_id` in the project environment.
+Add an object to [`cases/alerts.json`](../cases/alerts.json) with a unique `id`, the input in `alert`, and the labeled severity and evidence IDs in `expected`. Run `pytest -q tests/ -k your_case_id` in the project environment.
 
 For a public-data rule, edit [`requirements.v1.json`](../src/llm_data_quality_evals/knowledge/requirements.v1.json), add a scanner and retrieval test in [`test_rag.py`](../tests/test_rag.py), and regenerate `rag-cases.json`.
 

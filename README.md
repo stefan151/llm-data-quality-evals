@@ -2,9 +2,12 @@
 
 [![Offline tests](https://github.com/stefan151/llm-data-quality-evals/actions/workflows/tests.yml/badge.svg)](https://github.com/stefan151/llm-data-quality-evals/actions/workflows/tests.yml)
 
-Python scans CSVs for data-quality issues. The model gets a short alert and the applicable rule. pytest checks its JSON, severity, and citations.
+Python scans CSVs for data-quality issues. The model gets a short alert and the applicable rule.
 
-For the public datasets, the test harness retrieves the rule and JSON schemas from a local MCP server. Each alert shows up to four rows. The expected answer stays with pytest.
+- [`tests/`](tests/) checks the scanner, grader, and local MCP integration without calling a model.
+- [`evals/`](evals/) calls a model and uses pytest to grade its JSON, severity, and citations.
+
+For the public datasets, the eval fetches the rule and JSON schemas from a local MCP server. Each alert shows up to four rows. The expected answer stays with pytest.
 
 ## Run it
 
@@ -14,7 +17,7 @@ Python 3.10+ and PowerShell. No model key needed.
 python -m venv .venv
 $py = './.venv/Scripts/python.exe'
 & $py -m pip install -e ".[test,mcp]"
-& $py -m pytest -q -m "not live"
+& $py -m pytest -q tests/
 & $py -m llm_data_quality_evals.public_data
 ```
 

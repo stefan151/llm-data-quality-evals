@@ -21,7 +21,7 @@ where = ["src"]
 llm_data_quality_evals = ["knowledge/*.json"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "evals"]
 pythonpath = ["src"]
 markers = ["live: calls the configured model API"]
 junit_logging = "system-out"

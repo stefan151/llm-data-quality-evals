@@ -1,3 +1,5 @@
+"""Run labeled alert cases against a configured model."""
+
 import asyncio
 import json
 import os
