@@ -2,28 +2,54 @@
 
 [![Offline tests](https://github.com/stefan151/llm-data-quality-evals/actions/workflows/tests.yml/badge.svg)](https://github.com/stefan151/llm-data-quality-evals/actions/workflows/tests.yml)
 
-Python scans CSVs for data-quality issues. The model gets a short alert and the applicable rule.
+Python scans CSVs for data-quality issues and turns the findings into short alerts for a model.
 
-- [`tests/`](tests/) checks the scanner, grader, and local MCP integration without calling a model.
-- [`evals/`](evals/) calls a model and uses pytest to grade its JSON, severity, and citations.
-
-For the public datasets, the eval fetches the rule and JSON schemas from a local MCP server. Each alert shows up to four rows. The expected answer stays with pytest.
+- **Offline** [`tests/`](tests/) checks the scanner, grader, and rule retrieval against known inputs. The suite uses no model and runs in GitHub Actions.
+- **Live** [`evals/`](evals/) sends an alert to a real model and checks its JSON, severity, and cited rows. With `--rag`, it adds a rule and reply schema from the local MCP server and checks the rule citation. The expected answer stays with pytest.
 
 ## Run it
 
-Python 3.10+ and PowerShell. No model key needed.
+Run the offline suite from the repo root with Python 3.10+.
 
 ```powershell
 python -m venv .venv
 $py = './.venv/Scripts/python.exe'
 & $py -m pip install -e ".[test,mcp]"
 & $py -m pytest -q tests/
-& $py -m llm_data_quality_evals.public_data
 ```
 
-On macOS or Linux, use `python3` to create the environment and `.venv/bin/python` to run the remaining commands.
+On macOS or Linux, use `python3` to create the environment and `.venv/bin/python` to run the commands.
 
-The last command scans **61,203 rows** and writes five eval cases to `reports/public/rag-cases.json`.
+## Run one live eval locally
+
+Download the 2.50 GB Qwen3 4B Instruct GGUF and extract the Windows x64 Vulkan build of llama.cpp. On an RTX 2060 with 6 GB of VRAM, the settings below passed the PM2.5 eval. [GGUF file](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/blob/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf) · [llama.cpp release](https://github.com/ggml-org/llama.cpp/releases/tag/b12977)
+
+Replace the two paths and keep the server running.
+
+```powershell
+& '<path-to-llama-server.exe>' -m '<path-to-model.gguf>' `
+  --host 127.0.0.1 --port 1234 --alias qwen3-4b-instruct-2507 `
+  --ctx-size 4096 --n-gpu-layers 99 --parallel 1 --api-key local-only --no-ui
+```
+
+In another PowerShell window at the repo root, build the public-data cases and run one alert. `local-only` is the token set on your own server.
+
+```powershell
+$py = './.venv/Scripts/python.exe'
+& $py -m pip install -e ".[test,live,mcp]"
+& $py -m llm_data_quality_evals.public_data
+$env:OPENAI_BASE_URL = 'http://127.0.0.1:1234/v1'
+$env:OPENAI_API_KEY = 'local-only'
+$env:OPENAI_MODEL = 'qwen3-4b-instruct-2507'
+& $py -m pytest -q evals/ --live --api chat --rag `
+  --cases reports/public/rag-cases.json -k AIR-MISSING-001
+```
+
+Drop `-k AIR-MISSING-001` to run all five public-data cases. [Gemini, OpenAI, and other local setups](docs/running.md#live-evals)
+
+## Public data
+
+The first run downloads two UCI datasets. The scan checks **61,203 rows** and writes five alerts of up to four rows each.
 
 | UCI dataset | Rows | Findings |
 | --- | ---: | --- |
@@ -34,7 +60,6 @@ Both datasets are CC BY 4.0.
 
 ## Prompt comparison
 
-On 13 curated alerts, Qwen went from **8 to 13 bare JSON replies** and **3 to 4 full passes**. One case regressed. [Read the experiment and see the failure.](docs/prompt-experiment.md)
+On 13 curated alerts, Qwen2.5 1.5B went from **8 to 13 bare JSON replies** and **3 to 4 full passes**. One case regressed. [Read the experiment](docs/prompt-experiment.md)
 
-- [Run a live eval with Gemini, OpenAI, or a local model](docs/running.md#live-evals)
-- [Add a test case or a public-data rule](docs/running.md#add-a-case)
+[Add a test case or a public-data rule](docs/running.md#add-a-case)
