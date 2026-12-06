@@ -33,7 +33,7 @@
     "check": "missing",
     "field": "pm25",
     "title": "PM2.5 measurement coverage",
-    "text": "The source marks a missing PM2.5 concentration as NA. The importer represents NA and blanks as null. Flag each row whose pm25 value is null. Zero is a measured value.",
+    "text": "The importer represents NA, NaN, and blanks as null. Flag each row whose pm25 value is null. Zero is a measured value.",
     "source": "https://doi.org/10.24432/C5JS49"
   },
   {

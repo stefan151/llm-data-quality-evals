@@ -61,6 +61,13 @@ The first run downloads two UCI datasets. The scan checks **61,203 rows** and wr
 
 Both datasets are CC BY 4.0.
 
+You can also fetch one dataset from UCI during the live run. This skips the separate scan command and keeps the retrieved rows in memory.
+
+```powershell
+& $py -m pytest -m live --dataset beijing_pm25
+& $py -m pytest -m live --dataset bike_hourly
+```
+
 ## Prompt comparison
 
 On 13 curated alerts, Qwen2.5 1.5B went from **8 to 13 bare JSON replies** and **3 to 4 full passes**. One case regressed. [Read the experiment](docs/prompt-experiment.md)

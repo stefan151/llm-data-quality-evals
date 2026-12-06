@@ -1,3 +1,4 @@
+import csv
 import json
 from hashlib import sha256
 from pathlib import Path
@@ -5,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from llm_data_quality_evals.prompts import PROMPTS
+from llm_data_quality_evals.public_data import SOURCES, scan_api_dataset
 
 
 PROJECT = Path(__file__).resolve().parent
@@ -17,6 +19,11 @@ collect_ignore = ["reports"]
 
 
 def pytest_addoption(parser):
+    parser.addoption(
+        "--dataset",
+        choices=tuple(SOURCES),
+        help="Fetch and scan one public UCI dataset for live evals",
+    )
     parser.addoption(
         "--cases",
         type=Path,
@@ -37,6 +44,9 @@ def pytest_addoption(parser):
 
 
 def pytest_configure(config):
+    if config.getoption("--cases") and config.getoption("--dataset"):
+        raise pytest.UsageError("Choose either --cases or --dataset.")
+
     # An explicit eval path also supports IDE gutter runs.
     targets_evals = config.args_source == pytest.Config.ArgsSource.ARGS and any(
         Path(target.split("::", 1)[0]).resolve().is_relative_to(EVALS_DIR)
@@ -67,6 +77,25 @@ def load_case_selection(path):
     return cases, sha256(case_text.encode("utf-8")).hexdigest()
 
 
+def load_live_selection(config):
+    override = config.getoption("--cases")
+    if override:
+        return load_case_selection(override)
+    if config.getoption("markexpr") == "not live":
+        return load_case_selection(SEED_PATH)
+
+    dataset = config.getoption("--dataset")
+    if dataset:
+        try:
+            scan = scan_api_dataset(dataset)
+        except (OSError, ValueError, csv.Error) as error:
+            raise pytest.UsageError(f"Cannot fetch UCI dataset {dataset!r}: {error}") from error
+        scan_text = json.dumps(scan, sort_keys=True)
+        return scan["cases"], sha256(scan_text.encode("utf-8")).hexdigest()
+
+    return load_case_selection(PUBLIC_CASE_PATH if PUBLIC_CASE_PATH.is_file() else SEED_PATH)
+
+
 def pytest_generate_tests(metafunc):
     config = metafunc.config
     override = config.getoption("--cases")
@@ -74,11 +103,8 @@ def pytest_generate_tests(metafunc):
         cases = load_case_selection(override)[0] if override else SEED_CASES
         metafunc.parametrize("alert_case", cases, ids=[case["id"] for case in cases])
     if "live_case" in metafunc.fixturenames:
-        path = override or SEED_PATH
-        if not override and config.getoption("markexpr") != "not live" and PUBLIC_CASE_PATH.is_file():
-            path = PUBLIC_CASE_PATH
         if CASE_SELECTION not in config.stash:
-            config.stash[CASE_SELECTION] = load_case_selection(path)
+            config.stash[CASE_SELECTION] = load_live_selection(config)
         cases, _ = config.stash[CASE_SELECTION]
         metafunc.parametrize("live_case", cases, ids=[case["id"] for case in cases])
 

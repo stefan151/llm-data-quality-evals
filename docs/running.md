@@ -29,8 +29,11 @@ Live evals use `reports/public/rag-cases.json` after you run the public scan. A 
 | `-k AIR-MISSING-001` | Run a single case by its name. |
 | `-s` | Show the model's raw reply in the console. |
 | `--cases cases/alerts.json` | Use a different case file or scan report. This example selects the curated alerts. |
+| `--dataset beijing_pm25` | Fetch one dataset directly from UCI and build its cases in memory. Also accepts `bike_hourly`. |
 | `--api responses` | Use the Responses endpoint with a compatible provider. |
 | `--prompt baseline` | Use the original instructions for a prompt comparison. |
+
+Use `--dataset` or `--cases` for a given run. The UCI route resolves the CSV through the public API and checks its pinned SHA-256 before scanning. It needs internet access, and the model still receives the same kind of short alert. [UCI API reference implementation](https://github.com/uci-ml-repo/ucimlrepo)
 
 ## Compare prompts
 

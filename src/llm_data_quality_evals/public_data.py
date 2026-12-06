@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import json
 from collections import Counter
 from hashlib import sha256
 from io import BytesIO, StringIO
@@ -17,6 +18,7 @@ from llm_data_quality_evals.knowledge import requirements_for
 
 SOURCES = {
     "bike_hourly": {
+        "uci_id": 275,
         "url": "https://archive.ics.uci.edu/static/public/275/bike+sharing+dataset.zip",
         "archive": "bike-sharing.zip",
         "member": "hour.csv",
@@ -25,10 +27,12 @@ SOURCES = {
         "columns": ("dteday", "hr", "casual", "registered", "cnt"),
     },
     "beijing_pm25": {
+        "uci_id": 381,
         "url": "https://archive.ics.uci.edu/static/public/381/beijing+pm2+5+data.zip",
         "archive": "beijing-pm25.zip",
         "member": "PRSA_data_2010.1.1-2014.12.31.csv",
         "sha256": "4127f868775e31b3956522adc0ec75af8937dde6a3896e8beed3a376c6d27f1c",
+        "api_sha256": "670a47f8c76eb5de5936354a4c5de70ce5d5da76e2483c9df3884030aded8016",
         "source": "https://doi.org/10.24432/C5JS49",
         "columns": ("year", "month", "day", "hour", "pm2.5"),
     },
@@ -71,7 +75,7 @@ def fetch_dataset(data_dir: Path, dataset: str) -> Path:
 
 
 def _number(value: str, conversion):
-    if value.strip().upper() in {"", "NA"}:
+    if value.strip().upper() in {"", "NA", "NAN"}:
         return None
     number = conversion(value)
     if not isfinite(number):
@@ -97,23 +101,22 @@ def _normalize(dataset: str, raw: dict, index: int) -> dict:
     }
 
 
-def _read_rows(path: Path, dataset: str) -> tuple[list[dict], str]:
+def _read_rows(contents: bytes, dataset: str, label: str) -> list[dict]:
     rows = []
-    contents = path.read_bytes()
     reader = csv.DictReader(StringIO(contents.decode("utf-8-sig"), newline=""), strict=True)
     headers = reader.fieldnames or []
     if not set(SOURCES[dataset]["columns"]).issubset(headers) or len(headers) != len(set(headers)):
-        raise ValueError(f"{path.name} is missing required columns or contains repeated headers.")
+        raise ValueError(f"{label} is missing required columns or contains repeated headers.")
     for index, raw in enumerate(reader, start=1):
         if None in raw or any(value is None for value in raw.values()):
-            raise ValueError(f"{path.name} line {reader.line_num} has the wrong number of fields.")
+            raise ValueError(f"{label} line {reader.line_num} has the wrong number of fields.")
         try:
             rows.append(_normalize(dataset, raw, index))
         except ValueError as error:
-            raise ValueError(f"{path.name} line {reader.line_num}: {error}") from error
+            raise ValueError(f"{label} line {reader.line_num}: {error}") from error
     if not rows:
-        raise ValueError(f"{path.name} has no observations.")
-    return rows, sha256(contents).hexdigest()
+        raise ValueError(f"{label} has no observations.")
+    return rows
 
 
 def _find_issues(rows: list[dict], requirement: dict) -> list[dict]:
@@ -139,7 +142,30 @@ def _find_issues(rows: list[dict], requirement: dict) -> list[dict]:
 
 def scan_dataset(data_dir: Path, dataset: str) -> dict:
     path = dataset_path(data_dir, dataset)
-    rows, digest = _read_rows(path, dataset)
+    contents = path.read_bytes()
+    return _scan_rows(dataset, _read_rows(contents, dataset, path.name), sha256(contents).hexdigest())
+
+
+def scan_api_dataset(dataset: str) -> dict:
+    """Fetch one pinned UCI CSV through the repository API and scan it in memory."""
+    source = SOURCES[dataset]
+    uci_id = source["uci_id"]
+    host = "https://archive.ics.uci.edu"
+    csv_url = f"{host}/static/public/{uci_id}/data.csv"
+    with urlopen(f"{host}/api/dataset?id={uci_id}", timeout=45) as response:
+        payload = json.load(response)
+    metadata = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(metadata, dict) or metadata.get("data_url") != csv_url:
+        raise ValueError(f"UCI did not return the expected CSV link for {dataset!r}.")
+    with urlopen(csv_url, timeout=45) as response:
+        contents = response.read()
+    digest = sha256(contents).hexdigest()
+    if digest != source.get("api_sha256", source["sha256"]):
+        raise ValueError(f"UCI API CSV checksum changed for {dataset!r}.")
+    return _scan_rows(dataset, _read_rows(contents, dataset, f"UCI dataset {uci_id}"), digest)
+
+
+def _scan_rows(dataset: str, rows: list[dict], digest: str) -> dict:
     findings = {}
     cases = []
     for requirement in requirements_for(dataset):
