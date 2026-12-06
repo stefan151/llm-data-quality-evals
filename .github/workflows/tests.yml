@@ -15,5 +15,5 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: python -m pip install -e '.[test,mcp]'
-      - run: python -m pytest tests/
+      - run: python -m pip install -e ./llm-workflow -e ./qa-evals
+      - run: python -m pytest qa-evals/tests/

@@ -6,11 +6,12 @@ from io import BytesIO
 
 import pytest
 
-from llm_data_quality_evals import public_data
+from llm_alert_workflow import public_data
+from llm_alert_workflow.knowledge import ALERT_CONTRACT, TRIAGE_CONTRACT, search_requirements
+from llm_alert_workflow.rag import grounded_prompt, retrieve_grounding
+
 from llm_data_quality_evals.grading import grade_response
-from llm_data_quality_evals.knowledge import ALERT_CONTRACT, TRIAGE_CONTRACT, search_requirements
 from llm_data_quality_evals.public_data import scan_dataset
-from llm_data_quality_evals.rag import grounded_prompt, retrieve_grounding
 
 
 @pytest.fixture
@@ -115,7 +116,7 @@ def test_mcp_exposes_contracts_and_scans_only_configured_datasets(tmp_path, publ
     mcp = pytest.importorskip("mcp")
     server = mcp.StdioServerParameters(
         command=sys.executable,
-        args=["-m", "llm_data_quality_evals.mcp_server", "--data-dir", str(tmp_path)],
+        args=["-m", "llm_alert_workflow.mcp_server", "--data-dir", str(tmp_path)],
     )
 
     async def inspect():
@@ -142,7 +143,7 @@ def test_live_prompt_context_retrieves_a_rule_and_contract_over_mcp(public_air_s
     pytest.importorskip("mcp")
     case = next(case for case in public_air_scan["cases"] if case["id"] == "AIR-MISSING-001")
 
-    context = asyncio.run(retrieve_grounding([case]))[case["id"]]
+    context = asyncio.run(retrieve_grounding({case["id"]: case["alert"]}))[case["id"]]
     prompt = grounded_prompt(context, "candidate")
 
     assert context["alert_schema"]["$id"] == ALERT_CONTRACT

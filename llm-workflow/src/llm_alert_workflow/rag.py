@@ -3,16 +3,17 @@
 import json
 import sys
 
-from llm_data_quality_evals.knowledge import ALERT_CONTRACT, TRIAGE_CONTRACT
+from llm_alert_workflow.knowledge import ALERT_CONTRACT, TRIAGE_CONTRACT
 
 
-async def retrieve_grounding(cases: list[dict]) -> dict[str, dict]:
+async def retrieve_grounding(alerts: dict[str, dict]) -> dict[str, dict]:
+    """Read the contracts once, then find a rule for each alert."""
     from jsonschema import Draft202012Validator
     from mcp import Client, StdioServerParameters, stdio_client
 
     server = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "llm_data_quality_evals.mcp_server"],
+        args=["-m", "llm_alert_workflow.mcp_server"],
     )
     contexts = {}
     transport = stdio_client(server, errlog=sys.stderr)
@@ -26,8 +27,7 @@ async def retrieve_grounding(cases: list[dict]) -> dict[str, dict]:
             Draft202012Validator.check_schema(schema)
             schemas[uri] = schema
 
-        for case in cases:
-            alert = case["alert"]
+        for alert_id, alert in alerts.items():
             Draft202012Validator(schemas[ALERT_CONTRACT]).validate(alert)
             result = await client.call_tool("search_requirements", {
                 "dataset": alert["dataset"],
@@ -35,14 +35,12 @@ async def retrieve_grounding(cases: list[dict]) -> dict[str, dict]:
                 "limit": 1,
             })
             if result.is_error:
-                raise ValueError(f"MCP requirement search failed for {case['id']}.")
+                raise ValueError(f"MCP requirement search failed for {alert_id}.")
             hits = (result.structured_content or {}).get("requirements", [])
-            expected = case["expected"]["requirement_id"]
-            if not hits or hits[0]["id"] != expected:
-                actual = hits[0]["id"] if hits else None
-                raise ValueError(f"Retrieval for {case['id']} expected {expected!r}, got {actual!r}.")
+            if not hits:
+                raise ValueError(f"No matching requirement for {alert_id}.")
 
-            contexts[case["id"]] = {
+            contexts[alert_id] = {
                 "requirement": hits[0],
                 "alert_schema": schemas[ALERT_CONTRACT],
                 "response_schema": schemas[TRIAGE_CONTRACT],

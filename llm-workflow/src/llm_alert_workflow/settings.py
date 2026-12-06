@@ -22,7 +22,7 @@ def load_model_settings() -> ModelSettings:
     settings = {name: (values.get(name) or "").strip() for name in SETTING_NAMES}
     missing = [name for name in ("AI_MODEL", "AI_API_KEY") if not settings[name]]
     if missing:
-        raise ValueError(f"Set {', '.join(missing)} in your environment before running live evals.")
+        raise ValueError(f"Set {', '.join(missing)} in your environment before calling the model.")
 
     return ModelSettings(
         base_url=settings["AI_BASE_URL"] or DEFAULT_BASE_URL,

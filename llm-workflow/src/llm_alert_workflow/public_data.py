@@ -1,6 +1,5 @@
-"""Fetch two pinned public UCI CSVs and build requirement-based evals."""
+"""Fetch and scan the two public UCI datasets used for triage."""
 
-import argparse
 import csv
 import json
 from collections import Counter
@@ -10,10 +9,10 @@ from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
-from zipfile import BadZipFile, ZipFile
+from zipfile import ZipFile
 
-from llm_data_quality_evals.batch import build_alert_case, write_report
-from llm_data_quality_evals.knowledge import requirements_for
+from llm_alert_workflow.alerts import sample_alert
+from llm_alert_workflow.knowledge import requirements_for
 
 
 SOURCES = {
@@ -167,7 +166,7 @@ def scan_api_dataset(dataset: str) -> dict:
 
 def _scan_rows(dataset: str, rows: list[dict], digest: str) -> dict:
     findings = {}
-    cases = []
+    alerts = {}
     for requirement in requirements_for(dataset):
         affected = _find_issues(rows, requirement)
         requirement_id = requirement["id"]
@@ -175,42 +174,14 @@ def _scan_rows(dataset: str, rows: list[dict], digest: str) -> dict:
             "affected_rows": len(affected),
             "record_ids": [row["record_id"] for row in affected],
         }
-        case = build_alert_case(requirement["check"], rows, affected, field=requirement["field"])
-        case["id"] = requirement_id
-        case["alert"]["dataset"] = dataset
-        case["expected"]["requirement_id"] = requirement_id
-        cases.append(case)
+        alert = sample_alert(requirement["check"], requirement["field"], rows, affected)
+        alert["dataset"] = dataset
+        alerts[requirement_id] = alert
     return {
         "dataset": dataset,
         "source": SOURCES[dataset]["source"],
         "sha256": digest,
         "rows_scanned": len(rows),
         "findings": findings,
-        "cases": cases,
+        "alerts": alerts,
     }
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=Path("reports/public"))
-    args = parser.parse_args()
-    scans = []
-    cases = []
-    try:
-        for dataset in SOURCES:
-            path = fetch_dataset(args.data_dir, dataset)
-            scan = scan_dataset(args.data_dir, dataset)
-            cases.extend(scan.pop("cases"))
-            scans.append(scan)
-            print(f"{path.name}: {scan['rows_scanned']:,} rows")
-            for requirement_id, finding in scan["findings"].items():
-                print(f"  {requirement_id}: {finding['affected_rows']:,} affected rows")
-        target = args.data_dir / "rag-cases.json"
-        write_report(target, {"scans": scans, "cases": cases})
-    except (OSError, ValueError, csv.Error, BadZipFile, KeyError) as error:
-        parser.error(str(error))
-    print(f"Wrote {len(cases)} eval cases to {target}.")
-
-
-if __name__ == "__main__":
-    main()

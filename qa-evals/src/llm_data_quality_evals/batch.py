@@ -10,6 +10,10 @@ from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from llm_alert_workflow.alerts import sample_alert
+
+from llm_data_quality_evals.reference import label_case
+
 
 CHECK_FIELDS = {
     "duplicate": "order_ref",
@@ -113,41 +117,12 @@ def find_issues(rows: list[dict]) -> dict[str, list[dict]]:
     }
 
 
-def build_alert_case(check: str, rows: list[dict], affected: list[dict], *, field: str | None = None) -> dict:
-    if field is None:
-        field = CHECK_FIELDS[check]
-    if len(rows) <= 4:
-        visible = rows
-        visible_affected = affected
-    else:
-        affected_ids = {row["record_id"] for row in affected}
-        if check == "duplicate" and affected:
-            reference = affected[0][field]
-            visible_affected = [row for row in affected if row[field] == reference][:2]
-        else:
-            visible_affected = affected[:2]
-        clean = [row for row in rows if row["record_id"] not in affected_ids]
-        rng = random.Random(check)
-        visible = visible_affected + rng.sample(clean, min(2, len(clean)))
-        rng.shuffle(visible)
-
-    scope = "complete" if len(visible) == len(rows) else "excerpt"
-    alert = {"check": check, "field": field, "scope": scope, "rows": visible}
+def build_alert_case(check: str, rows: list[dict], affected: list[dict]) -> dict:
+    field = CHECK_FIELDS[check]
+    alert = sample_alert(check, field, rows, affected)
     if check == "outlier":
         alert.update(min=MIN_AMOUNT, max=MAX_AMOUNT)
-
-    if len(visible_affected) >= 2:
-        severity = "high"
-    elif scope == "excerpt":
-        severity = "insufficient_evidence"
-    else:
-        severity = "medium" if visible_affected else "low"
-    evidence = [row["record_id"] for row in visible_affected] if severity in {"high", "medium"} else []
-    return {
-        "id": f"batch_{check}_{field}",
-        "alert": alert,
-        "expected": {"severity": severity, "evidence_ids": evidence},
-    }
+    return label_case(f"batch_{check}_{field}", alert, [row["record_id"] for row in affected])
 
 
 def scan_orders(path: Path) -> dict:

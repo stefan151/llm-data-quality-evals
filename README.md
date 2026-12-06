@@ -2,10 +2,10 @@
 
 [![Offline tests](https://github.com/stefan151/llm-data-quality-evals/actions/workflows/tests.yml/badge.svg)](https://github.com/stefan151/llm-data-quality-evals/actions/workflows/tests.yml)
 
-Python scans CSVs for data-quality issues and turns the findings into short alerts for a model.
+Python scans CSVs for data-quality issues and turns the findings into short alerts for a model. The repo has two Python projects.
 
-- **Offline** [`tests/`](tests/) checks the scanner, grader, and rule retrieval against known inputs. The suite uses no model and runs in GitHub Actions.
-- **Live** [`evals/`](evals/) sends an alert to a real model and checks its JSON, severity, and cited rows. For public-data alerts, it fetches the rule and reply schema from MCP and checks the rule citation. The expected answer stays with pytest.
+- [`llm-workflow/`](llm-workflow/) scans public data, fetches rules through MCP, and sends alerts to the model. You can run it on one JSON alert.
+- [`qa-evals/`](qa-evals/) holds the labeled cases, grader, and pytest suite. Its offline tests check the code, and its live tests grade real model replies.
 
 ## Run it
 
@@ -14,7 +14,7 @@ Run the offline suite from the repo root with Python 3.10+.
 ```powershell
 python -m venv .venv
 $py = './.venv/Scripts/python.exe'
-& $py -m pip install -e ".[test,mcp]"
+& $py -m pip install -e ./llm-workflow -e ./qa-evals
 & $py -m pytest
 ```
 
@@ -40,15 +40,15 @@ Set these once in **Edit environment variables for your account** under **User v
 | `AI_MODEL` | `qwen3-4b-instruct-2507` |
 | `AI_API_KEY` | `local-only`, the token set on your server |
 
-Install the live dependencies and build the public-data cases once.
+After installing both projects, build the public-data cases once.
 
 ```powershell
-$py = './.venv/Scripts/python.exe'
-& $py -m pip install -e ".[test,live,mcp]"
 & $py -m llm_data_quality_evals.public_data
 ```
 
-Run the live suite with `& $py -m pytest -m live`, or click Run next to a test in `evals/` in PyCharm. Add `-k AIR-MISSING-001` for one case. Pytest uses the public scan report if present and the bundled alerts on a fresh checkout. [Provider setup and optional flags](docs/running.md#live-evals)
+Run the live suite with `& $py -m pytest -m live`, or click Run next to a test in `qa-evals/evals/` in PyCharm. Add `-k AIR-MISSING-001` for one case. Pytest uses the public scan report if present and the bundled alerts on a fresh checkout. [Provider setup and optional flags](docs/running.md#live-evals)
+
+To see a model reply directly, run `& $py -m llm_alert_workflow llm-workflow/examples/pm25_alert.json`.
 
 ## Public data
 

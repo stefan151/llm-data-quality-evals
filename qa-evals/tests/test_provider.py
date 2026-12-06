@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from llm_data_quality_evals.provider import assess_alert, assess_chat_alert
+from llm_alert_workflow.provider import assess_alert, assess_chat_alert
 
 
 def test_sends_only_the_alert_and_returns_raw_model_text():

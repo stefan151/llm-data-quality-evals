@@ -4,7 +4,7 @@ I wanted to see if Qwen would abstain when an alert showed too little evidence. 
 
 ## Measured results
 
-Both runs used the same 13 [curated alerts](../cases/alerts.json), Qwen2.5-1.5B-Instruct Q4_K_M, llama.cpp b12842, temperature 0, and a 256-token limit. Each prompt got one reply per case. [Model weights](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/main/qwen2.5-1.5b-instruct-q4_k_m.gguf) · [llama.cpp release](https://github.com/ggml-org/llama.cpp/releases/tag/b12842)
+Both runs used the same 13 [curated alerts](../qa-evals/cases/alerts.json), Qwen2.5-1.5B-Instruct Q4_K_M, llama.cpp b12842, temperature 0, and a 256-token limit. Each prompt got one reply per case. [Model weights](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/main/qwen2.5-1.5b-instruct-q4_k_m.gguf) · [llama.cpp release](https://github.com/ggml-org/llama.cpp/releases/tag/b12842)
 
 | Run | Prompt | Bare JSON | All checks passed |
 | --- | --- | ---: | ---: |
@@ -15,7 +15,7 @@ Both runs used the same 13 [curated alerts](../cases/alerts.json), Qwen2.5-1.5B-
 
 ## A failure worth keeping
 
-In the first run, the baseline got `duplicate_pair` right inside a Markdown code fence. The parser rejected the wrapper. I kept the exact reply in [a regression test](../tests/test_grading.py). In the follow-up, the refined prompt returned bare JSON for all 13 cases. Two cases became passes, and `duplicate_pair` regressed to `low` with no citations.
+In the first run, the baseline got `duplicate_pair` right inside a Markdown code fence. The parser rejected the wrapper. I kept the exact reply in [a regression test](../qa-evals/tests/test_grading.py). In the follow-up, the refined prompt returned bare JSON for all 13 cases. Two cases became passes, and `duplicate_pair` regressed to `low` with no citations.
 
 All three insufficient-evidence cases still failed. One reply even described the lack of evidence while returning `low`. Another reply passed the automated checks and wrongly called a valid zero missing. I check those explanations by hand.
 

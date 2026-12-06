@@ -5,23 +5,16 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "llm-data-quality-evals"
 version = "0.1.0"
-description = "Data quality scans and pytest evaluations for LLM triage"
+description = "Pytest checks and live evals for data-quality triage"
 readme = "README.md"
 requires-python = ">=3.10"
-
-[project.optional-dependencies]
-test = ["pytest>=8,<10"]
-live = ["openai>=2,<3"]
-mcp = ["mcp>=2.3,<3", "jsonschema>=4.20,<5"]
+dependencies = ["llm-alert-workflow==0.1.0", "pytest>=8,<10", "jsonschema>=4.20,<5"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.setuptools.package-data]
-llm_data_quality_evals = ["knowledge/*.json"]
-
 [tool.pytest.ini_options]
+addopts = "-p llm_data_quality_evals.pytest_options"
 testpaths = ["tests", "evals"]
-pythonpath = ["src"]
 markers = ["live: calls the configured model API"]
 junit_logging = "system-out"
